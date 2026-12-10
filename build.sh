@@ -68,8 +68,11 @@ for f in fastcluster vbx NemoTextProcessing; do cp "$FA/ThirdPartyLicenses/$f-LI
 KEYCHAIN=${STRINGER_KEYCHAIN:-$HOME/Library/Keychains/stringer-signing.keychain-db}
 IDENTITY="Stringer Local Signing"
 SIGN=(--force --timestamp=none)
-if [[ -f $KEYCHAIN ]] && security find-certificate -c "$IDENTITY" "$KEYCHAIN" >/dev/null 2>&1; then
-  security unlock-keychain -p "${STRINGER_KEYCHAIN_PASSWORD:-stringer-local}" "$KEYCHAIN" 2>/dev/null || true
+# An identity (certificate + private key) usable for code signing, not just
+# the certificate: a keychain holding only the certificate can't sign.
+if [[ -f $KEYCHAIN ]] && security find-identity -p codesigning "$KEYCHAIN" 2>/dev/null | grep -q "\"$IDENTITY\""; then
+  security unlock-keychain -p "${STRINGER_KEYCHAIN_PASSWORD:-stringer-local}" "$KEYCHAIN" \
+    || { echo "build.sh: can't unlock $KEYCHAIN (set STRINGER_KEYCHAIN_PASSWORD)" >&2; exit 1; }
   SIGN+=(--sign "$IDENTITY" --keychain "$KEYCHAIN")
   echo "signing with \"$IDENTITY\""
 else
@@ -77,7 +80,14 @@ else
   echo "warning: no \"$IDENTITY\" — signing ad-hoc; macOS will ask for permissions again after every build."
   echo "         run ./setup-signing.sh once to fix that."
 fi
-sign() { codesign "${SIGN[@]}" --identifier "$1" "$2" 2>&1 | grep -v "replacing existing signature" || true; }
+# Stop at the first failure: a half-signed bundle only shows up later as a
+# confusing --verify error.
+sign() {
+  local out
+  out=$(codesign "${SIGN[@]}" --identifier "$1" "$2" 2>&1) \
+    || { print -r -- "$out" >&2; echo "build.sh: signing $2 failed" >&2; exit 1; }
+  print -r -- "$out" | grep -v "replacing existing signature" || true
+}
 
 sign org.sajay.stringer.cli "$BIN/stringer"
 sign org.sajay.stringer.title "$BIN/stringer-title"

@@ -52,8 +52,12 @@ jobs:
         run: |
           if [ -n "$SIGNING_P12" ]; then
             echo "$SIGNING_P12" | base64 --decode > "$RUNNER_TEMP/id.p12"
-            ./setup-signing.sh --import-p12 "$RUNNER_TEMP/id.p12"
+            # On the runner, codesign --keychain finds the identity only
+            # when the keychain is also on the search list. The runner is
+            # thrown away afterwards, so listing it costs nothing.
+            ./setup-signing.sh --import-p12 "$RUNNER_TEMP/id.p12" --add-to-search-list
             rm -f "$RUNNER_TEMP/id.p12"
+            security list-keychains -d user
           else
             echo "no signing secret: building ad-hoc"
           fi

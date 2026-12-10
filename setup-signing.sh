@@ -101,7 +101,12 @@ if (( SEARCH_LIST )); then
     echo "added $KEYCHAIN to the keychain search list"
   fi
 fi
-security find-identity -p codesigning "$KEYCHAIN" | grep -q "$NAME" && echo "ok: codesign can use \"$NAME\""
+if security find-identity -p codesigning "$KEYCHAIN" | grep -q "\"$NAME\""; then
+  echo "ok: codesign can use \"$NAME\""
+else
+  echo "error: no \"$NAME\" signing identity in $KEYCHAIN (is the private key there?)" >&2
+  exit 1
+fi
 
 if [[ -n $EXPORT && -z ${EXPORTED:-} ]]; then
   echo "exporting from the keychain: macOS will ask for its password ($PASS)"
